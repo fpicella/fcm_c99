@@ -1,0 +1,52 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  openmp:
+    # OpenMP build (gcc, warnings are errors), analytical validation, wall tests and a short simulation
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler, FFTW, Python
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc cmake libfftw3-dev zlib1g-dev
+          pip install numpy
+      - name: Build
+        run: cmake -S . -B build_serial -DFCM_MPI=OFF -DCMAKE_C_FLAGS="-Wextra -Werror" && cmake --build build_serial -j 4
+      - name: Tests
+        run: python3 tests/run_tests.py
+  clang:
+    # the same code with clang (OpenMP from libomp), warnings are errors; quick tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler, FFTW, Python
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang libomp-dev cmake libfftw3-dev zlib1g-dev
+          pip install numpy
+      - name: Build
+        run: CC=clang cmake -S . -B build_serial -DFCM_MPI=OFF -DCMAKE_C_FLAGS="-Wextra -Werror" && cmake --build build_serial -j 4
+      - name: Tests
+        run: python3 tests/run_tests.py --quick
+  mpi:
+    # MPI + OpenMP build, and one short run on 2 ranks
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler, MPI, FFTW
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc cmake libfftw3-dev libfftw3-mpi-dev libopenmpi-dev openmpi-bin zlib1g-dev
+      - name: Build
+        run: cmake -S . -B build && cmake --build build -j 4
+      - name: Short run on 2 ranks
+        run: |
+          mpirun --oversubscribe -np 2 ./build/fcm_slab examples/slab_small.in out=ci_mpi T=5 resume=0 threads=1 | tail -n 1 | grep '^done'

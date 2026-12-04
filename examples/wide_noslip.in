@@ -1,0 +1,13 @@
+# fcm_slab input (wide_noslip)
+Lx = 240
+H = 60
+phi = 0.015
+vs = 0.2
+B = 40
+Dr = 0.006
+dt = 0.25
+T = 600
+noslip = 1
+out = runs/wide_noslip
+resume = 1
+threads = 4

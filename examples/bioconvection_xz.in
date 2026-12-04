@@ -1,0 +1,22 @@
+# Bioconvection in a vertical plane (planar = xz): a sheet of cells at y = Ly/2, periodic in y with period Ly.
+# Gyrotactic pullers, no-slip bottom, free surface on top; the box holds one plume (about 460 cells).
+# Strong gyrotaxis (B = 5) and weak noise, chosen so that the plume is clear. About 2 minutes on one core.
+# plan = estimate: FFTW plans that do not depend on timings, so that the run is reproducible to the last bit
+# for a given number of threads (it gives the figures of the user's guide with threads = 4
+plan = estimate).
+planar = xz
+Lx = 80
+Ly = 6
+H = 60
+phi = 0.06
+vs = 0.2
+beta = 1
+B = 5
+Dr = 0.002
+dt = 0.25
+T = 800
+every = 20
+noslip = 1
+out = runs/bioconvection_xz
+threads = 4
+plan = estimate

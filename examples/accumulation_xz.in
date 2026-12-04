@@ -1,0 +1,20 @@
+# Accumulation of gyrotactic cells under the free surface (planar = xz), the basic state of bioconvection.
+# Weak net upswimming and strong noise, so that the equilibrium profile is resolved (decay length ~ 10a in a 60a layer)
+# and the persistence length of the swimmers (~1.5a) is small compared with it; small dt because Dr is large;
+# compared with the exponential profile of Ghorai & Hill (1999, eq. 21) by tests/validate_accumulation.py.
+# Without hydrodynamic interactions:  ./build_serial/fcm_slab examples/accumulation_xz.in nohydro=1 T=6000 out=runs/accumulation_xz_nohydro
+planar = xz
+Lx = 240
+Ly = 6
+H = 60
+phi = 0.02
+vs = 0.05
+beta = 1
+B = 3
+Dr = 0.75
+dt = 0.05
+T = 1500
+every = 200
+noslip = 1
+out = runs/accumulation_xz
+threads = 4

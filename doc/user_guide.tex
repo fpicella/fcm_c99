@@ -1,0 +1,704 @@
+\documentclass[11pt,a4paper]{article}
+% User's guide of fcm_c99.  Build: pdflatex user_guide; bibtex user_guide; pdflatex x2
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,bm,booktabs,graphicx,xcolor,microtype}
+\usepackage{listings,placeins}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks,linkcolor=black,citecolor=black,urlcolor=blue!50!black]{hyperref}
+\urlstyle{same}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces,frame=single,
+  framesep=4pt,rulecolor=\color{black!30},xleftmargin=4pt,xrightmargin=4pt}
+\newcommand{\bu}{\bm{u}}
+\newcommand{\bx}{\bm{x}}
+\newcommand{\bX}{\bm{X}}
+\newcommand{\be}{\bm{e}}
+\newcommand{\bF}{\bm{F}}
+\newcommand{\bT}{\bm{T}}
+\newcommand{\bU}{\bm{U}}
+\newcommand{\bk}{\bm{k}}
+\newcommand{\bq}{\bm{q}}
+\newcommand{\bS}{\mathsf{S}}
+\newcommand{\bD}{\mathsf{D}}
+\newcommand{\bOm}{\bm{\Omega}}
+\newcommand{\ez}{\hat{\bm{z}}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{fcm\_c99}\\[4pt]
+\large A force-coupling Stokes solver for suspensions of point squirmers in a slab\\User's guide, version 0.1.0}
+\author{Francesco Picella\\[2pt]
+\small Sorbonne Universit\'e, CNRS, Institut Jean Le Rond d'Alembert, F-75005 Paris, France\\
+\small \href{mailto:francesco.picella@sorbonne-universite.fr}{francesco.picella@sorbonne-universite.fr}
+\quad\textperiodcentered\quad \url{https://francescopicella.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent \code{fcm\_c99} simulates active or passive spherical particles immersed in a Newtonian fluid
+at zero Reynolds number. Passive particles are rigid spheres driven by external forces and torques; active
+particles are point squirmers that swim, sink, are turned by gravity and are dispersed by rotational noise.
+The particles interact through the Stokes flow they create, which is computed with a spectral force-coupling
+method \citep{maxey2001,lomholt2003}. The code has been tested to work with (i) large numbers of particles,
+(ii) interacting hydrodynamically with each other, (iii) in complex environments: a horizontally periodic
+layer bounded below by a rigid wall and above by a free surface or a second wall, and dynamics restricted
+to a vertical or a horizontal plane. This guide gives the equations, the numerical method, the structure of
+the code, its validation against classical analytical results
+\citep{hasimoto1959,brenner1961,batchelor1976,blake1971,blake1971b,berke2008}, its limit near contact and its
+parallel performance, with an example of bioconvection.
+\end{abstract}
+
+\paragraph{Name.} \code{fcm\_c99} stands for the force-coupling method (FCM), written in standard C99.
+
+\paragraph{Use of AI.} The code, its tests and this document were prepared with the help of Anthropic's
+Claude Opus~5.5. The author designed the model and the method, checked the results against the
+analytical solutions given in \S\ref{sec:valid}, and takes full responsibility for the content.
+
+\tableofcontents
+
+%======================================================================
+\section{Introduction}\label{sec:intro}
+
+Suspensions of swimming micro-organisms form collective patterns. The alga \textit{Chlamydomonas}, slightly
+denser than water, swims upwards and gathers under the free surface, and the dense layer sinks in plumes:
+bioconvection \citep{pedley1992}. Each cell creates a flow that decays slowly with distance, as $a/r$ for its
+excess weight and as $(a/r)^2$ for its swimming stresslet, so that the velocity of a cell depends on all the
+others and on the boundaries. These hydrodynamic interactions shape the collective motion: two spheres
+sediment faster together than apart (\S\ref{sec:valid}), and a layer of swimmers under the free surface,
+stable when the interactions are removed, becomes unstable when they are kept and sinks in plumes
+(\S\ref{sec:planar}). Continuum models represent these flows by averages over many cells; \code{fcm\_c99}
+resolves them cell by cell, with up to $8\times10^5$ cells in the runs of \S\ref{sec:perf}.
+
+The force-coupling method is built for the far field. Each cell is represented by the first moments of its
+force on the fluid, spread over an envelope of the size of the cell: the interactions are exact at large
+distance, and accurate to $1\%$ once the gap between a sphere and a wall exceeds one diameter. The lubrication
+flow in thinner gaps is not resolved. A sphere pushed towards a wall slows down in proportion to the gap, as
+the fluid must be squeezed out from between them \citep{brenner1961}, whereas its computed velocity stays
+finite at contact, whatever the width of the envelope (\S\ref{sec:valid}). The code is therefore meant for
+suspensions in which close approaches are brief and prevented by a short-range repulsion, not for dense packings
+or for particles confined in gaps smaller than their size, such as a sphere between two close plates.
+
+%======================================================================
+\section{The model}\label{sec:model}
+
+\paragraph{Fluid.} The fluid has viscosity $\mu$ and fills the layer $0<z<H$, periodic in $x$ and $y$
+with periods $L_x$, $L_y$. Inertia is neglected, so that the velocity $\bu$ and the pressure $p$ satisfy
+the Stokes equations
+\begin{equation}
+  -\nabla p+\mu\nabla^2\bu+\bm{f}=\bm{0},\qquad \nabla\cdot\bu=0 ,
+  \label{eq:stokes}
+\end{equation}
+forced by the density $\bm{f}(\bx)$ of the forces that the cells exert on the fluid. The bottom $z=0$ is
+a rigid wall ($\bu=\bm 0$); the top $z=H$ is a flat free surface ($w=0$, $\partial_z u=\partial_z v=0$) or,
+optionally, a second rigid wall.
+
+\paragraph{Cells.} The $N$ cells are spheres of radius $a$, with centres $\bX_n$ and swimming directions
+$\be_n$. Each one is a squirmer \citep{lighthill1952,blake1971}, represented by its far field: a force
+$\bF_n$, a torque $\bT_n$, a stresslet $\bS_n$ and a source dipole $\bq_n$,
+\begin{equation}
+  \bF_n=-\frac{4}{3}\pi a^3\Delta\rho\, g\,\ez+\bF_n^{\mathrm{c}},\qquad
+  \bT_n=\frac{4\pi\mu a^3}{B}\,\be_n\times\ez,\qquad
+  \bS_n=4\pi\mu a^2 B_2\Big(\be_n\be_n-\tfrac13\mathsf I\Big),\qquad
+  \bq_n=\frac{a^3B_1}{3}\,\be_n ,
+  \label{eq:moments}
+\end{equation}
+where $\bF^{\mathrm c}_n$ is a short-range steric repulsion (\S\ref{sec:impl}), $B$ the gyrotactic
+reorientation time of \citet{pedley1992} and $B_1$, $B_2$ the first two squirming modes: an isolated
+squirmer swims at $U_0=2B_1/3$, and $\beta=B_2/B_1>0$ is a puller. Gravity enters through the excess
+density $\Delta\rho$, or equivalently the sedimentation speed $V_s=F_g/(6\pi\mu a)$ of an isolated cell.
+
+\paragraph{Motion.} The cells move with the velocity and rotation rate
+\begin{equation}
+  \frac{\dd\bX_n}{\dd t}=\bU_n,\qquad
+  \frac{\dd\be_n}{\dd t}=\bOm_n\times\be_n+\sqrt{2D_r}\,\bm{\xi}_n(t)\times\be_n ,
+  \label{eq:motion}
+\end{equation}
+where $\bm\xi_n$ is a white noise of unit intensity and $D_r$ the rotational diffusivity. An isolated
+cell far from the walls has $\bU_n=U_0\be_n+\bF_n/(6\pi\mu a)$ and $\bOm_n=\bT_n/(8\pi\mu a^3)$, which,
+with \eqref{eq:moments}, gives the gyrotactic law
+$\dot{\be}=(2B)^{-1}\big[\ez-(\ez\cdot\be)\be\big]$ \citep{pedley1992}. In a suspension, $\bU_n$ and
+$\bOm_n$ also contain the flow created by all the other cells and by the walls (\S\ref{sec:fcm}).
+
+\paragraph{Units.} The code uses $a$, $U_0$ and $\mu$ as units, so that $B_1=3/2$ and $U_0=1$.
+The input parameters are the box size $(L_x,L_y,H)$, the volume fraction $\phi=N\,\tfrac43\pi a^3/(L_xL_yH)$,
+the sedimentation speed $V_s$, the ratio $\beta$, the gyrotactic number $B$ and the rotational
+diffusivity $D_r$ (table~\ref{tab:input}).
+
+%======================================================================
+\section{The force-coupling method}\label{sec:fcm}
+
+The force-coupling method represents each particle by a low-order multipole expansion of its force on
+the fluid, spread over a smooth envelope of the size of the particle, and recovers its motion by averaging
+the flow over the same envelope (figure~\ref{fig:fcmsketch}). It was introduced for passive spheres by
+\citet{maxey2001} and \citet{lomholt2003}, and extended to squirmers and large active suspensions by
+\citet{delmotte2015}, whose formulation \code{fcm\_c99} follows.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_fcm_sketch.pdf}
+\caption{The three steps of the force-coupling method for one force monopole, computed in a periodic cube of
+side $24a$ ($96^3$ points); all panels show the plane $z=0$ through the cells, at $\bX_1=(-2.5,0,0)\,a$ (forced)
+and $\bX_2=(2.5,1.6,0)\,a$. (\textit{a}) The force $\bF$ of a cell of radius $a$ is spread on the grid of spacing
+$h$ by the Gaussian envelope $\Delta$ \eqref{eq:gauss} (grey levels), $\bm f=\bF\Delta$, truncated on a stencil
+of $(2P+1)^3$ points (square). (\textit{b}) The
+Stokes equations are solved in Fourier space \eqref{eq:fourier}; colour, speed in the plane of the force; lines,
+streamlines. (\textit{c}) A second cell (dashed circle) moves at the average of the flow (grey arrows) weighted
+by its own envelope (contours), $\tilde\bU=\int\bu\,\Delta\,\dd\bx$ (arrow).}\label{fig:fcmsketch}
+\end{figure}
+
+\paragraph{Spreading.} Following \citet{maxey2001}, \citet{lomholt2003} and \citet{delmotte2015}, each
+multipole is spread over the fluid by a Gaussian envelope,
+\begin{equation}
+  \Delta(\bx)=(2\pi\sigma^2)^{-3/2}\exp\!\Big(-\frac{|\bx|^2}{2\sigma^2}\Big),\qquad
+  \sigma=\frac{a}{\sqrt\pi},
+  \label{eq:gauss}
+\end{equation}
+and the force density and the source density are
+\begin{equation}
+  f_i(\bx)=\sum_n\Big[F_{n,i}\,\Delta(\bx-\bX_n)+D_{n,ij}\,\partial_j\Delta(\bx-\bX_n)\Big],\qquad
+  \rho(\bx)=\sum_n q_{n,j}\,\partial_j\Delta(\bx-\bX_n),
+  \label{eq:spread}
+\end{equation}
+with $D_{n,ij}=S_{n,ij}+\tfrac12\epsilon_{ijk}T_{n,k}$ (the antisymmetric part of $\bD$ is the torque,
+its symmetric part the stresslet). The flow is the Stokes flow \eqref{eq:stokes} forced by $\bm f$,
+plus the potential flow $\nabla\varphi$ with $\nabla^2\varphi=-4\pi\rho$ of the source dipoles.
+The width $\sigma=a/\sqrt\pi$ is the one for which the Gaussian-averaged velocity of an isolated force
+monopole equals the Stokes velocity $\bF/(6\pi\mu a)$ \citep{maxey2001}.
+
+\paragraph{Averaging.} The velocity and rotation rate of each cell are Gaussian averages of the flow,
+\begin{equation}
+  \tilde\bU_n=\int\bu(\bx)\,\Delta(\bx-\bX_n)\,\dd\bx,\qquad
+  \tilde\bOm_n=\frac12\int\bm\omega(\bx)\,\Delta(\bx-\bX_n)\,\dd\bx,
+  \label{eq:avg}
+\end{equation}
+with $\bm\omega=\nabla\times\bu$. Spreading \eqref{eq:spread} and averaging \eqref{eq:avg} are adjoint,
+so the resulting mobility matrix is symmetric.
+
+\paragraph{Self-terms.} A single envelope is used for all moments. It gives the exact translational
+mobility, but not the exact rotational mobility nor the exact self-induced velocity of the source dipole,
+for which the standard method uses a second, narrower Gaussian \citep{lomholt2003,delmotte2015}. The
+code instead removes the self-contribution of the envelope and replaces it by the exact isolated-cell value:
+\begin{equation}
+  \bU_n=\tilde\bU_n-\tilde m_t\bF_n-\tilde m_d\bq_n+\frac{\bF_n}{6\pi\mu a}+U_0\be_n,\qquad
+  \bOm_n=\tilde\bOm_n-\tilde m_r\bT_n+\frac{\bT_n}{8\pi\mu a^3}.
+  \label{eq:self}
+\end{equation}
+The scalars $\tilde m_t$, $\tilde m_r$, $\tilde m_d$ are measured once at start-up, by applying a unit
+force, torque and source dipole to one cell in a periodic cube without walls. In the slab, the cube
+results for sides $40h$ and $80h$ are extrapolated to an unbounded domain (in $L^{-1}$ for the force,
+$L^{-3}$ for the torque and the source dipole), so that the interaction of each cell with its own wall
+images and with the other cells is kept. An isolated cell therefore sinks, swims and turns exactly as
+in \S\ref{sec:model}; the interactions are those of the Gaussian multipoles, exact in the far field.
+
+\paragraph{Fourier solution.} The fields are discretised on a uniform grid of spacing $h$. In a
+triply periodic box the solution of \eqref{eq:stokes} and of the potential flow is, for each wavevector
+$\bk\neq\bm 0$,
+\begin{equation}
+  \hat\bu(\bk)=\frac{1}{\mu k^2}\Big(\mathsf I-\frac{\bk\bk}{k^2}\Big)\cdot\hat{\bm f}(\bk)
+  +\frac{4\pi\,\mathrm{i}\bk}{k^2}\,\hat\rho(\bk),
+  \label{eq:fourier}
+\end{equation}
+and the mean flow ($\bk=\bm 0$) is set to zero. The Gaussian is truncated at $P=\lceil3.5\sigma/h\rceil$
+grid points on each side of the cell (a stencil of $(2P+1)^3$ points), and by default $h=\sigma$, reduced
+slightly so that every grid dimension is an even product of powers of 2, 3, 5 and 7.
+
+\paragraph{Free surface.} The free surface $z=H$ and the plane $z=0$ are treated first as planes of
+symmetry: each cell has a mirror image at $(x,y,-z)$ with moments $(\mathsf R\bF,-\mathsf R\bT,
+\mathsf R\bS\mathsf R,\mathsf R\bq)$, $\mathsf R=\mathrm{diag}(1,1,-1)$, and the doubled domain
+$-H<z<H$ is periodic. The solution of \eqref{eq:fourier} then has $w=0$ and $\partial_zu=\partial_zv=0$
+on both planes. With the default \code{zsym = 1} the mirror symmetry is built into the transforms: only
+$0\le z\le H$ is stored, the even fields ($f_x$, $f_y$, $\rho$, $u$, $v$) are transformed in $z$ by
+cosine transforms and the odd ones ($f_z$, $w$) by sine transforms, and only the real cells are spread
+and averaged. This halves the memory and the work, and the images are exact mirrors of the cells.
+
+\paragraph{No-slip wall.} The free-slip solution $\bu^{\mathrm{fs}}$ has a tangential velocity
+$\bu^{\mathrm{fs}}_t(x,y,0)$ on the bottom. For each horizontal wavevector $\bk_h\neq\bm 0$ the code
+adds the homogeneous Stokes flow in $0<z<H$ that cancels it while keeping $w=0$ on both planes and the
+top condition. It has a toroidal part (vertical vorticity, $\hat T''=k_h^2\hat T$) and a poloidal part,
+\begin{equation}
+  \hat w(z)=(A+Bz)\,e^{-k_hz}+(C+Ds)\,e^{-k_hs},\qquad s=H-z,
+  \label{eq:poloidal}
+\end{equation}
+whose horizontal velocity is along $\bk_h$ and follows from continuity. The four constants are fixed by
+$\hat w(0)=\hat w(H)=0$, $\hat w'(0)$ (which cancels the poloidal slip) and $\hat w''(H)=0$ for a free
+surface or $\hat w'(H)=0$ for a rigid lid. The horizontal mean flow ($\bk_h=\bm 0$) solves
+$\mu\,\bar u''=-\bar f(z)$ with $\bar u(0)=0$ and $\bar u'(H)=0$ (free surface) or $\bar u(H)=0$ (lid),
+where $\bar f$ is the horizontal mean of the force density; it replaces the mean flow of the free-slip
+solution (option \code{k0fix = 1}). The correction is added plane by plane in $(k_x,k_y,z)$ space, so it
+costs two-dimensional transforms only. On the grid, the tangential velocity on the wall is zero to
+round-off (\S\ref{sec:valid}).
+
+%======================================================================
+\section{Implementation}\label{sec:impl}
+
+\paragraph{Code.} The solver is written in standard C99 with FFTW3 \citep{frigo2005}, OpenMP and, optionally,
+MPI. C99 is chosen, as for Basilisk \citep{popinet2026}, because its basic structures (variables, conditionals,
+loops, arrays and functions) are those that any physicist can read and modify, and for its performance,
+universality and interoperability. The main files are
+\begin{itemize}
+\item \code{src/fcm.c}, \code{src/fcm.h}: the spreading, Fourier solution and averaging, for a triply
+  periodic box (solver \code{FCM}) and for the half-domain slab (solver \code{FCMSlab});
+\item \code{src/wall.c}: the no-slip correction for one or two walls;
+\item \code{src/fcm\_mpi.c}: the MPI version of the slab solver (\code{FCMSlabMPI});
+\item \code{src/main.c}: the input file, the cell dynamics, the diagnostics and the output;
+\item \code{src/npz.c}, \code{src/rng.c}: NumPy file input and output; random numbers (64-bit Mersenne
+  twister and Marsaglia's polar method for the normal variates).
+\end{itemize}
+One step of the solver is: spread the multipoles \eqref{eq:spread} on the grid; transform in $z$ (cosine
+or sine) and in $(x,y)$; apply \eqref{eq:fourier}; transform back in $(x,y)$, add the wall correction,
+transform back in $z$; average \eqref{eq:avg}; apply the self-terms \eqref{eq:self}.
+
+\paragraph{Cell dynamics.} Positions and orientations are advanced with the second-order Adams--Bashforth
+scheme (Euler for the first step); the noise in \eqref{eq:motion} is added with the Euler--Maruyama
+scheme, increment $\sqrt{2D_r\Delta t}\,\bm\xi\times\be$ with $\bm\xi$ a standard normal vector, and
+$\be$ is renormalised after each step. The steric force between two cells at distance $r<2.6a$ is
+$\bF^{\mathrm c}=18\pi\mu aU_0\exp[-(r-2a)/0.1a]\,\hat{\bm r}$ (with $r$ bounded below by $1.9a$ in the
+exponent), and a cell closer than $1.3a$ to a wall is pushed back by the same law with contact distance
+$a$. Centres are kept in $0.9a\le z\le H-0.9a$. The default time step is $\Delta t=0.25\,a/U_0$.
+
+\paragraph{Parallelism.} Spreading is parallelised with OpenMP by colouring the cells by blocks of
+$2P+1$ grid planes in $x$: blocks of the same parity never write to the same grid points, so no atomic
+operations are needed. The FFTs use the threaded FFTW. In the MPI build the grid is split along $x$ over
+the ranks (FFTW-MPI transposed transforms in $x$--$y$, transforms in $z$ local); every rank holds all
+cells, spreads and averages on its own planes, and the cell velocities are summed with one
+\code{MPI\_Allreduce} per step. The rest of the step is replicated on all ranks, so the results are the same, to round-off, for any
+number of ranks. The parallel performance is given in \S\ref{sec:perf}.
+
+\paragraph{Optional features.} A wider hydrodynamic envelope, \code{a\_eff} $>1$ (in units of $a$),
+widens the Gaussian and the grid spacing in proportion while keeping the exact self-terms
+\eqref{eq:self} and the steric radius; it trades near-field accuracy for a grid $a_{\mathrm{eff}}^3$
+times smaller (\S\ref{sec:valid}). The key \code{planar} restricts the dynamics to a vertical or a
+horizontal plane (\S\ref{sec:planar}). The keys \code{slow}, \code{t0}, \code{t1} reduce the swimming
+strength $B_1$ linearly in time; \code{split} replaces each cell by $s$ cells carrying $1/s$ of its
+force, torque and stresslet (a null model with the same collective forcing and weaker pair
+interactions); \code{nohydro = 1} removes the hydrodynamic interactions.
+
+\begin{table}[!htb]
+\centering
+\caption{Main input keys (file of \code{key = value} lines; any key can also be given on the command line).
+Lengths in $a$, times in $a/U_0$.}\label{tab:input}
+\small
+\begin{tabular}{lll}
+\toprule
+key & default & meaning \\
+\midrule
+\code{Lx}, \code{Ly}, \code{H} & 150, \code{Lx}, 75 & box size (the grid may adjust it slightly) \\
+\code{phi} & 0.015 & volume fraction \\
+\code{vs} & 0.2 & sedimentation speed of an isolated cell, $V_s/U_0$ \\
+\code{beta}, \code{B}, \code{Dr} & 1, 40, 0.006 & $B_2/B_1$, gyrotactic number, rotational diffusivity \\
+\code{T}, \code{dt}, \code{every}, \code{seed} & 400, 0.25, 20, 1 & duration, time step, steps between snapshots, seed \\
+\code{noslip}, \code{noslip\_top} & 0, 0 & rigid bottom; rigid lid as well \\
+\code{a\_eff} & 1 & hydrodynamic envelope radius \\
+\code{planar}, \code{z\_plane} & \code{none}, $H/2$ & planar dynamics: \code{xz} or \code{xy} (\S\ref{sec:planar}); height of the \code{xy} plane \\
+\code{ncells} & -- & number of cells (overrides \code{phi}) \\
+\code{threads}, \code{out}, \code{resume} & all, --, 0 & OpenMP threads, output folder, restart \\
+\code{plan}, \code{wisdom} & \code{auto}, -- & FFTW planner (\code{measure}, \code{estimate}, \code{auto}); wisdom file \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Output.} Each run writes \code{params.json} (all parameters), \code{run.npz} (time series of
+the diagnostics, snapshots of $\bX$ and $\be$ every \code{every} steps, vertical profiles) and
+\code{state.npz} (the checkpoint used by \code{resume = 1}), in NumPy format.
+
+%======================================================================
+\section{Validation}\label{sec:valid}
+
+The script \code{tests/validate\_analytic.py} compares single solver calls with four analytical
+results for rigid spheres and \code{tests/validate\_squirmer.py} two for squirmers; \code{tests/test\_lid.py} checks the boundary conditions on the grid and the rigid lid;
+\code{tests/run\_tests.py} runs the three, with short simulations in three dimensions and in the vertical
+and horizontal planes, and checks the tolerances of table~\ref{tab:tests} (about five minutes on four cores;
+one minute with \code{--quick}, which skips the squirmers). The tests of rigid spheres use $a_{\mathrm{eff}}=1$,
+$h=\sigma$ and $P=4$; only forces are applied, so the comparison is with the mobility of rigid spheres.
+Each figure of results shows the configuration of its test; the input keys of each case are set in the
+scripts, which can be used as templates.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_validation.pdf}
+\caption{Rigid spheres. (\textit{a}--\textit{c}) Configurations, not to scale; hatched line, no-slip wall; line with a
+triangle, free surface. (\textit{a}) Sphere in a periodic cube of side $L$, with its images. (\textit{b}) Sphere pulled
+towards the wall or the free surface of a slab, centre at distance $d$. (\textit{c}) Two spheres pulled along or
+across their line of centres. (\textit{d}--\textit{f}) Results; lines, analytical; symbols, \code{fcm\_c99}.}\label{fig:valid}
+\end{figure}
+
+\paragraph{Periodic box.} A sphere pulled by a force in a periodic cube moves at the velocity
+$U=F/(6\pi\mu a)\,[1-2.8373\,a/L+4.19\,(a/L)^3-\dots]$ of a simple cubic array \citep{hasimoto1959}. The
+code reproduces it to $6\times10^{-4}$ for $8a\le L\le48a$ (figure~\ref{fig:valid}\textit{d}); this tests
+the spreading, the Fourier solution and the averaging, without self-term correction.
+
+\paragraph{Walls.} A sphere moving normal to a plane has the exact mobility of \citet{brenner1961}, for a
+rigid wall and for a free surface. The test uses a slab $160a\times160a\times80a$, rigid at the bottom
+and free at the top, with the sphere near one of the two planes; the other plane and the periodic
+images change the result by less than $10^{-4}$ (checked by doubling the depth or widening the box). The error is below $1\%$ for a rigid wall and below
+$0.4\%$ for a free surface when the gap between sphere and plane is at least one diameter ($d\ge3a$),
+and below $0.1\%$ for $d\ge6a$ (figure~\ref{fig:valid}\textit{e}). The rigid lid gives the same values as the
+rigid bottom to $10^{-4}$. Closer to the plane the error grows, to $5\%$ at $d=2a$ for the wall.
+
+\paragraph{Near contact.} \code{tests/validate\_contact.py} extends the wall test down to a gap $d-a=0.02a$,
+for three widths of the envelope, $\sigma=0.28a$, $0.56a$ (the default $a/\sqrt\pi$) and $1.13a$, that is
+$a_{\mathrm{eff}}=0.5$, 1 and 2, with $h=\sigma$ (figure~\ref{fig:contact}). The exact mobility vanishes like
+the gap, $6\pi\mu aU/F\approx(d-a)/a$, because the fluid must be squeezed out of it \citep{brenner1961}. The
+computed mobility tends instead to a finite value at contact, $0.23$ with the default width and $0.54$ with the
+wide one: at a gap of $0.1a$ the velocity is 3 and 6 times too large. The narrow envelope is closer to the
+exact result near the wall ($-9\%$ at $d=1.5a$, against $+21\%$ for the default), on a grid with eight times
+more points, but it falls below the exact mobility, by a factor of five at the smallest gap, and is slightly
+less accurate than the default for $d\ge3a$. Halving the grid spacing changes the results by less than $1\%$:
+the error is that of the model, which represents each cell by its force alone and does not resolve the
+lubrication flow in the gap, not that of the discretisation.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_contact.pdf}
+\caption{Sphere pulled normal to a no-slip wall, down to contact. (\textit{a}) Configuration. (\textit{b}) Mobility
+and (\textit{c}) ratio to the exact mobility, against the gap $d-a$; line, exact solution of \citet{brenner1961};
+symbols, \code{fcm\_c99} for three widths $\sigma$ of the envelope.}\label{fig:contact}
+\end{figure}
+
+\paragraph{Pair of spheres.} Two spheres pulled by equal forces, in a periodic cube of side $96a$, sediment
+faster than one. Across their
+line of centres the code agrees with the far-field mobility functions of \citet{batchelor1976} to
+$3\times10^{-4}$ for $r\ge3a$. Along the line of centres the difference is $1.1\%$ at $r=4a$ and
+$0.25\%$ at $r=6a$, and is accounted for, to within $5\times10^{-4}$, by the term $-15/(4r^4)$ of the series: this term comes
+from the stresslet that each rigid sphere develops in the flow of the other, which the method, with
+prescribed moments only, does not include (figure~\ref{fig:valid}\textit{f}). For swimming cells the stresslet is
+prescribed by $B_2$ in \eqref{eq:moments}.
+
+\paragraph{Boundary conditions on the grid.} With random forces, torques, stresslets and source dipoles
+on six cells, the velocity on the rigid wall and on the rigid lid is below $10^{-17}$ times the maximum
+velocity. Reflecting the configuration about $z=H/2$ in a closed chamber reflects the velocities to
+$5\times10^{-4}$ with the default stencil, and to $3\times10^{-11}$ with $P=7$: the residual is the
+truncation of the Gaussian at $3.5\sigma$, not an error of the wall correction.
+
+\begin{table}[!htb]
+\centering
+\caption{Checks of \code{tests/run\_tests.py}: maximum relative error in the stated range and tolerance.}\label{tab:tests}
+\small
+\begin{tabular}{llll}
+\toprule
+case & range & error & tolerance \\
+\midrule
+periodic cube \citep{hasimoto1959} & $8a\le L\le48a$ & $5.9\times10^{-4}$ & $2\times10^{-3}$ \\
+rigid wall, normal motion \citep{brenner1961} & $d\ge3a$ & $8.2\times10^{-3}$ & $10^{-2}$ \\
+free surface, normal motion \citep{brenner1961} & $d\ge3a$ & $3.8\times10^{-3}$ & $5\times10^{-3}$ \\
+rigid lid, normal motion \citep{brenner1961} & $d\ge3a$ & $8.2\times10^{-3}$ & $10^{-2}$ \\
+pair, across the line of centres \citep{batchelor1976} & $r\ge3a$ & $3.3\times10^{-4}$ & $2\times10^{-3}$ \\
+pair, along the line of centres \citep{batchelor1976} & $r\ge6a$ & $2.5\times10^{-3}$ & $5\times10^{-3}$ \\
+tangential velocity on the walls & -- & $5\times10^{-18}$ & $10^{-12}$ \\
+mirror symmetry, $P=7$ & -- & $3\times10^{-11}$ & $10^{-9}$ \\
+squirmer flow, along and across the axis \citep{blake1971} & $3a\le r\le10a$ & $9\times10^{-3}$ & $2\times10^{-2}$ \\
+squirmer near the free surface, $\dot\theta$ & $d\ge3a$ & $1.3\times10^{-2}$ & $3\times10^{-2}$ \\
+squirmer near the free surface, $u_z$ & $d\ge4a$ & $3.9\times10^{-2}$ & $6\times10^{-2}$ \\
+squirmer near the wall, $u_z$ and $\dot\theta$ & $d\ge6a$ & $7.5\times10^{-2}$ & $1.5\times10^{-1}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Squirmers.} \code{tests/validate\_squirmer.py} tests the stresslet and source dipole of
+\eqref{eq:moments}, with a finer grid, $h=\sigma/2$, which removes two discretisation effects of the default
+grid discussed below. (\textit{i}) The flow on the grid around one squirmer in a periodic cube of side $96a$
+is compared with the exact flow around a spherical squirmer with modes $B_1$ and $B_2$ \citep{blake1971},
+along, across and at $45^\circ$ to its axis, for pullers ($\beta=1$), neutral squirmers ($\beta=0$) and pushers
+($\beta=-1$). Beyond the stresslet and the source dipole, the exact flow has a term in
+$B_2a^4/r^4$; the Gaussian envelope produces a term of the same form, with a coefficient smaller by
+$5\%$ ($\sigma^2/2=a^2/2\pi$ instead of $a^2/6$). For $3a\le r\le10a$ the velocity agrees with the exact
+solution to $0.9\%$ along and across the axis, and to $3\%$ at $45^\circ$, where the flow is weaker; the
+largest difference is $7\times10^{-4}\,U_0$ (figure~\ref{fig:squirmer}\textit{c}). (\textit{ii}) A squirmer
+tilted by $30^\circ$ at a distance $d$ from a no-slip wall, or from the free surface, moves and turns in the
+flow of its images. The reference is the far field of the image system of the stresslet and of the source
+dipole, for a no-slip wall \citep{blake1971b} and for a free surface (mirror images); for the stresslet near a wall
+it reduces to the expressions of \citet{berke2008} for a sphere,
+\begin{equation}
+  u_z=\frac{3B_2}{16}\frac{a^2}{d^2}\big(1-3\sin^2\theta\big)U_0,\qquad
+  \dot\theta=\frac{3B_2}{16}\frac{a^2}{d^3}\sin\theta\cos\theta\,U_0 ,
+\end{equation}
+with $\theta$ the angle between $\be$ and the wall. Each case is run in two box widths, $80a$ and $120a$, and
+extrapolated in $1/L^2$, because in a periodic slab the stresslet drives a horizontal mean shear flow of
+order $S/(L_xL_y)$. Near the free surface the rotation rate agrees with the image solution to $1.3\%$ for
+$d\ge3a$, and the vertical velocity to $10\%$ at $d=3a$, $4\%$ at $d=4a$ and $2\%$ for $d\ge6a$. Near the wall
+the differences are larger: $3\%$ to $8\%$ at $d=6a$ and $0.2\%$ to $5\%$ at $d=10a$ (figure~\ref{fig:squirmer}\textit{d},\textit{e}). The reference treats the
+cells as point singularities, and the code averages the image flow over the envelope, so differences are
+expected to decrease with $d$, as they do.
+
+\paragraph{Default grid.} With $h=\sigma$, the spectrum of the Gaussian is truncated where it has decayed to
+$e^{-\pi^2/2}\approx7\times10^{-3}$. The grid flow of the source dipole then carries, along its axis, an
+oscillation of amplitude $5\times10^{-4}\,U_0$ at $r=6a$ and $2\times10^{-4}\,U_0$ at $r=10a$ (10\% to 20\% of
+the dipole flow there), which the Gaussian averaging of the other cells largely filters; and a squirmer that is not centred on a grid point has a spurious self-induced
+velocity and rotation rate of order $10^{-4}$ (in units of $U_0$ and $U_0/a$). Both are small compared with
+the swimming speed and with the gyrotactic rate $1/2B$ ($1.25\times10^{-2}$ for $B=40$), but they are of the
+order of the wall-induced rotation beyond $d\approx10a$; with $h=\sigma/2$ they decrease to $3\times10^{-6}$ for the rotation rate and $3\times10^{-5}$ for the velocity.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_squirmer.pdf}
+\caption{Squirmers. (\textit{a}, \textit{b}) Configurations: (\textit{a}) squirmer of direction $\be$ in a periodic cube,
+flow sampled along three rays; (\textit{b}) squirmer tilted by $30^\circ$ at distance $d$ above the wall or below the
+free surface. (\textit{c}) Radial velocity along (circles) and across (squares) the swimming direction. (\textit{d})
+Vertical velocity and (\textit{e}) rotation rate of the tilted squirmer. Lines, analytical results; symbols,
+\code{fcm\_c99}, $h=\sigma/2$.}\label{fig:squirmer}
+\end{figure}
+
+\paragraph{Numerical parameters and model.} The differences of figure~\ref{fig:squirmer}(\textit{d},\textit{e}) have two
+origins, which \code{tests/}\allowbreak\code{convergence\_squirmer.py} separates (figure~\ref{fig:convergence}). The reference above is
+the image flow of point singularities. The code computes instead the flow of the Gaussian multipoles of the images
+and averages it over the envelope of the cell, which differs from the point result by a relative amount of order
+$(a/h)^2$: this is a property of the model, which no numerical parameter removes. A regularised reference, the
+same image systems for Gaussian multipoles averaged over a Gaussian envelope, isolates the numerical error. For the
+free surface it is exact: the interaction of two Gaussians of width $\sigma$ is the Stokeslet regularised by a
+Gaussian of width $\sqrt2\sigma$, known in closed form \citep{maxey2001}. For the wall, the image system of
+\citet{blake1971b} is averaged over the source and target envelopes by a three-point Gauss--Hermite rule in each
+direction. Against this reference, refining the grid from $h=\sigma$ to $h=\sigma/2$ reduces the difference in the
+rotation rate from up to $86\%$ to below $3.4\%$ (at $d\ge6a$ it is dominated, on the default grid, by the spurious
+self-rotation of an off-grid stresslet, of order $10^{-4}\,U_0/a$), and the difference in the vertical velocity at $d=10a$
+from $4.6\%$ to $1.4\%$; for $d\le6a$ the vertical velocity agrees to within $2\%$ on both grids (the larger relative
+difference at $d=4a$ near the wall is that of a velocity that changes sign close to this height). The extrapolation in
+the box width matters near the free surface at $d=10a$, where it reduces the differences by a factor of three. Close to
+the boundaries, $d\le4a$, the differences with the point reference ($4\%$ to $47\%$ for $u_z$) are unchanged by the
+grid: they are those of the envelope.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_convergence.pdf}
+\caption{Relative difference of the tests of figure~\ref{fig:squirmer}(\textit{d},\textit{e}), configuration of
+figure~\ref{fig:squirmer}(\textit{b}), with the image systems, largest over $\beta=\pm1$: (\textit{a}, \textit{c}) wall;
+(\textit{b}, \textit{d}) free surface. Crosses, point reference; other symbols, regularised reference; $L_x=120a$, one
+box width without extrapolation.}\label{fig:convergence}
+\end{figure}
+
+\paragraph{Flow fields.} \code{tools/plot\_flow.py} runs the solver once with \code{dump\_grid = 1} and draws the
+grid velocity in a vertical plane through the cell, in the laboratory frame, for one squirmer in a periodic cube
+(with the exact flow of \citet{blake1971} in the right half of the panel), near the wall, below the free surface,
+or for any configuration file (\code{python3 tools/plot\_flow.py -h}). Figure~\ref{fig:flow}, made by
+\code{doc/make\_flow\_figure.py} with these functions, uses a cube of side $48a$. Around an isolated squirmer the two halves cannot be
+told apart beyond the envelope. Near the wall, the flow of a puller tilted away from the wall has a recirculation between the cell and
+the wall, on the side towards which it swims.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_flow.pdf}
+\caption{Flow around a squirmer, $h=\sigma/2$; colour, $|\bu|/U_0$ (logarithmic scale); lines, streamlines.
+(\textit{a}) Puller and (\textit{b}) pusher in a periodic cube: left, \code{fcm\_c99}; right, exact solution of
+\citet{blake1971}. (\textit{c}) Puller tilted by $30^\circ$ at $d=4a$ above the wall.}\label{fig:flow}
+\end{figure}
+
+\paragraph{Gyrotaxis and wider envelopes.} \code{tests/aeff\_stage1.py} runs the full time integration for
+$a_{\mathrm{eff}}=1$, 2 and 3. A bottom-heavy cell starting horizontal follows the analytical solution
+$\tan(\theta/2)=\tan(\theta_0/2)\,e^{-t/2B}$ to $3\times10^{-6}$ ($a_{\mathrm{eff}}=1$) and $2\times10^{-5}$
+($a_{\mathrm{eff}}=2,3$) in $e_z$; an isolated sinking cell in the same box keeps its speed to $1.3\times10^{-4}$ for all
+$a_{\mathrm{eff}}$. A cloud of 1000 sedimenting cells falls at a speed that differs from the
+$a_{\mathrm{eff}}=1$ value by $0.1\%$ for $a_{\mathrm{eff}}=2$ and $0.8\%$ for $a_{\mathrm{eff}}=3$, for a
+cost per step 6.7 and 15.5 times smaller. These longer runs are not part of the automated tests.
+
+%======================================================================
+\section{Planar dynamics and a bioconvection example}\label{sec:planar}
+
+\paragraph{The switch.} With \code{planar = xz} the cells are placed on the vertical plane $y=L_y/2$, with
+orientations in that plane, and the rotational noise acts about the $y$ axis only. The flow is still
+computed in three dimensions, in a box that is periodic in $y$ with period $L_y$: the cells form a sheet,
+repeated every $L_y$. The sheet and the walls are symmetric about $y=L_y/2$, so the velocities of the cells
+lie in the plane and their rotation is about $y$: the dynamics stays two-dimensional without any constraint
+force. The code still projects $\bU_n$ on the plane and $\bOm_n$ on $y$, to remove round-off. With
+\code{planar = xy} the cells lie on the horizontal plane $z=$ \code{z\_plane}, with horizontal orientations
+and rotation about $z$. Here the symmetry does not hold (the walls are below and above), so the projection
+is a constraint: the forces and torques that would hold the cells in the plane are not added to the flow.
+This mode is meant for neutrally buoyant, non-gyrotactic cells (\code{vs = 0}, \code{B = 0}) or as a
+model of a monolayer held by other means. In both modes the number of cells is $N=\phi L_xL_yH/(\tfrac43\pi a^3)$,
+or is given by \code{ncells}. The cost per step is that of a box of size $L_x\times L_y\times H$, so a thin
+period $L_y$ (a few radii) makes the planar runs cheap.
+
+\paragraph{The vertical plane as a model of bioconvection.} A sheet of period $L_y$ has the same mean number
+density as a three-dimensional suspension of volume fraction $\phi$, and therefore the same mean buoyancy
+forcing. It differs from a two-dimensional fluid: the flow of each cell decays in three dimensions near the
+cell and is two-dimensional only at distances large compared with $L_y$. The vertical-plane mode is a
+cheap way to explore parameters and to visualise the plumes; quantitative results need the
+three-dimensional runs.
+
+\paragraph{Accumulation under the surface.} Before plumes form, upswimming cells accumulate under the free
+surface. In the continuum model of \citet{pedley1992}, used by \citet{ghorai1999}, the cells drift up at
+$W_c=U_0\langle\cos\theta\rangle-V_s$, with $\theta$ the angle between $\be$ and the vertical, and diffuse with
+the diffusivity $D$ given by the generalised Taylor dispersion of their orientation \citep{hill2002}. With no flux
+through the planes, the equilibrium is the exponential profile of \citet[eq.~21]{ghorai1999},
+\begin{equation}
+  \frac{n(z)}{\bar n}=\frac{\Lambda}{\ell}\,\frac{\mathrm{e}^{(z-z_0)/\ell}}{\mathrm{e}^{\Lambda/\ell}-1},\qquad
+  \ell=\frac{D}{W_c},\quad \Lambda=z_1-z_0,
+  \label{eq:GH}
+\end{equation}
+where $z_0=0.9a$ and $z_1=H-0.9a$ bound the cell centres. \code{tests/validate\_accumulation.py} compares this
+model with three runs of \code{examples/accumulation\_xz.in} ($\beta=1$, $B=3$, $D_r=0.75$, $V_s=0.05\,U_0$,
+$L_x=240a$, $H=60a$): without hydrodynamic interactions (\code{nohydro = 1}) at $\phi=0.02$ (458 cells) and
+$\phi=0.005$ (115 cells), and with them at $\phi=0.02$. These parameters give $W_c=0.075\,U_0$ and
+$D=0.73\,aU_0$, so that $\ell=9.72a$, while the persistence length of a swimmer, $U_0\tau=1.5a$ with $\tau$ the
+correlation time of $\cos\theta$, is small compared with $\ell$. \code{tools/fcm\_theory.py} computes these
+quantities, with the rotational diffusivity of the time scheme (\S\ref{sec:use}), the time-dependent solution of
+the continuum model from a uniform start, and the exact far-field decay length of the particle model, $9.95a$,
+which exceeds $D/W_c$ because of the finite persistence length.
+
+Without hydrodynamic interactions, the profiles, averaged over $\pm25\,a/U_0$ about each time, follow the
+continuum model in time (figure~\ref{fig:accum}\textit{b}), and the mean height of the cells follows it within $1.5a$, of the order of
+the statistical scatter, until equilibrium (figure~\ref{fig:accum}\textit{c}). At equilibrium, in the bulk
+$10a<z<H-10a$, the dilute run gives $\ell=10.2a\pm0.2a$ (maximum likelihood; uncertainty from eight blocks in
+time, $tU_0/a\ge2000$), which agrees with the exact decay length within 1.6 standard errors; $D/W_c$ is $2.4\%$ shorter, three
+standard errors away (figure~\ref{fig:accum}\textit{d}). At
+$\phi=0.02$ the cells occupy about half of the area of the plane under the surface: steric repulsion spreads the
+layer, $\ell=10.9a\pm0.2a$, and the mean height is $1.5a$ below the continuum value. With hydrodynamic
+interactions the mean height follows the same evolution until $t\approx150\,a/U_0$; the dense layer then becomes
+unstable, plumes carry the cells down, and the profile averaged over $tU_0/a\ge1000$ is nearly uniform in the bulk. The profile
+\eqref{eq:GH} is thus the basic state of the instability \citep{ghorai1999}, not an equilibrium of the full
+dynamics. The three runs take about 20 minutes on four cores, mostly for the run with hydrodynamic interactions.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_accumulation.pdf}
+\caption{Accumulation under the free surface, \code{examples/accumulation\_xz.in}. (\textit{a}) Configuration:
+gyrotactic swimmers in a vertical plane, periodic in $x$, between a no-slip bottom and the free surface. (\textit{b}--\textit{d})
+Results; grey, without hydrodynamic interactions; green, with them. (\textit{b}) Profiles at $\phi=0.02$ without
+interactions (symbols) and continuum model (lines). (\textit{c}) Mean height of the cells. (\textit{d}) Equilibrium
+profiles against \eqref{eq:GH}, amplitude matched in the bulk (between the dotted lines).}\label{fig:accum}
+\end{figure}
+
+\paragraph{Example.} \code{examples/bioconvection\_xz.in} is a sheet of gyrotactic pullers ($\beta=1$, $B=5$,
+$D_r=0.002$, $V_s=0.2\,U_0$, $\phi=0.06$) in a layer $80a\times60a$ with a no-slip bottom and a free surface,
+$L_y=6a$ (the grid makes it $6.7a$): 458 cells, under a minute on four cores for $T=800\,a/U_0$. The box is
+chosen to hold a single plume, and the gyrotaxis is strong and the noise weak so that the plume is clear;
+with weaker gyrotaxis ($B=40$, $D_r=0.006$) the same box gives transient, drifting plumes that do not
+show in a time average. The cells first swim up and form a dense layer under the surface. The layer is
+heavier than the fluid below and becomes unstable: from $t\approx20\,a/U_0$ descending plumes form, in which
+the downward flow turns the gyrotactic cells and carries them down, and the cells swim back up on either side.
+Several plumes compete until $t\approx200\,a/U_0$ (figure~\ref{fig:bioseq}); one then persists to the end of
+the run and drifts slowly, by about $30a$ over the whole run (figure~\ref{fig:bioconv}\textit{c}). Averaged in the frame of the plume, the concentration shows a narrow
+stem from the surface layer and a head at mid-depth (figure~\ref{fig:bioconv}\textit{b},\textit{d}).
+The plume position $x_p$ is the circular mean of the positions of the cells in the bulk; centring on it
+sharpens the average, so panel (\textit{b}) is to be read together with the lab-frame panel (\textit{c}).
+
+In figure~\ref{fig:bioseq} the cells start uniformly distributed and nearly vertical; by $t=20\,a/U_0$ they
+have gathered under the surface and the first descending columns appear. The input file sets \code{plan = estimate}
+(FFTW plans that do not depend on timings), so that the run, and these figures, are reproduced to the last bit
+with four threads.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_bioconvection_sequence.pdf}
+\caption{Cells of \code{examples/bioconvection\_xz.in} at successive times, coloured by the vertical
+component $e_z$ of their swimming direction.}\label{fig:bioseq}
+\end{figure}
+
+\paragraph{Post-processing.} \code{tools/fcm\_post.py} reads \code{run.npz} and \code{params.json} of a run
+folder and writes, in \code{RUN/post/}, a snapshot of the cells coloured by $e_z$ (\code{snapshot}), the
+time-averaged concentration in the $(x,z)$ plane with the colour range set by the bulk (\code{concentration}),
+the horizontally averaged profiles of $n$ and $\langle e_z\rangle$ (\code{profile}), snapshots at several times on one
+figure (\code{sequence}) and one image per snapshot for a movie (\code{frames}):
+\begin{lstlisting}
+./build_serial/fcm_slab examples/bioconvection_xz.in
+python3 tools/fcm_post.py concentration runs/bioconvection_xz --t0 300
+python3 tools/fcm_post.py frames runs/bioconvection_xz
+python3 tools/fcm_post.py sequence runs/bioconvection_xz --times 0 20 40 80 200 800
+python3 doc/make_bioconvection_figure.py runs/bioconvection_xz      # figure below
+\end{lstlisting}
+Its functions (\code{load\_run}, \code{concentration\_xz}) can be imported in other scripts; the figure
+script is an example.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_bioconvection.pdf}
+\caption{Bioconvection in a vertical plane, \code{examples/bioconvection\_xz.in}. (\textit{a}) Cells at
+$t=800\,a/U_0$, coloured by $e_z$, and (\textit{b}) concentration averaged over $300\le tU_0/a\le800$, both
+centred on the plume. (\textit{c}) Number of cells in the bulk per column against time (dark, more cells); dots,
+plume position $x_p$. (\textit{d}) Concentration profiles over the same interval: horizontal mean (black) and through the plume,
+$|x-x_p|<0.1L_x$ (blue).}\label{fig:bioconv}
+\end{figure}
+
+\FloatBarrier
+%======================================================================
+\section{Parallel performance}\label{sec:perf}
+
+\paragraph{One node.} Figure~\ref{fig:scaling} shows the strong and weak scaling on one node with one AMD
+EPYC 7713P processor (64 cores), gcc~13, FFTW~3.3.10 and Open MPI~4.1.6, with FFTW plans measured
+(\code{plan = measure}). The node was shared with other jobs, so the timings are indicative. For a slab of
+$480a\times480a\times120a$ with $\phi=0.015$, a no-slip bottom and a free surface (99\,007 cells, grid
+$864\times864\times432$, 5.2~GB), a time step takes 42.2~s on one core and 6.1~s on eight OpenMP threads, a
+parallel efficiency of $87\%$. With MPI ranks of one thread each, a step takes 50.6~s on one rank and 10.5~s on
+eight ($60\%$ of ideal relative to one rank), since the transposed transforms of FFTW-MPI move the data between
+the ranks; the hybrid runs, 2 ranks $\times$ 4 threads and 4 $\times$ 2, are slower still (18.0~s and 12.7~s).
+On one node, OpenMP threads are therefore the better choice, and the MPI build is meant for problems that need
+the memory of several nodes. In weak scaling, with 3\,094 cells and a $216^3$ grid per core, the time per
+step grows from 1.13~s on one core to 1.39~s on eight with OpenMP (efficiency $81\%$), and from 1.42~s to
+2.26~s with MPI ($63\%$). Most of a step is spent in the FFTs (two thirds to four fifths on one node, as
+printed on the last line of each run); the setup and the measured FFTW plans add half a minute to
+two minutes per run for the large slab.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_scaling.pdf}
+\caption{Parallel performance on one shared 64-core node. (\textit{a}) Wall time and (\textit{b}) cost per
+step (cores $\times$ wall time) for the slab of 99\,007 cells. (\textit{c}) Weak scaling, 3\,094 cells per core.
+Dashed, ideal. Data in \code{doc/scaling\_data.json}.}\label{fig:scaling}
+\end{figure}
+
+\paragraph{Several nodes.} Figure~\ref{fig:scaling_mesu} shows runs on 1 to 8 whole nodes of the MeSU cluster
+of Sorbonne Universit\'e (two AMD EPYC 9354 processors, 64 cores and 384~GB per node; gcc~11.5, Open MPI~4.1.8,
+FFTW~3.3.10). For the slab of figure~\ref{fig:scaling}, a step takes 3.26~s on 8 OpenMP threads, 0.95~s on 32
+and 0.87~s on 64: the second socket gains little, probably because the memory bandwidth limits the last
+doubling. With 64 MPI ranks per node, a step takes 1.00~s on one node and 0.51~s on eight (512 cores), less
+than with 8 ranks of 8 threads per node at every node count. This hybrid layout goes from 1.97 to 0.54~s; its
+higher parallel efficiency only reflects its slower start on one node, where the threaded FFTW-MPI transforms
+are slow. The strong scaling across nodes stays limited for larger slabs: from one to eight nodes, the time per
+step falls from 4.42 to 1.93~s for 396\,028 cells ($1728\times1728\times432$ grid) and from 9.03 to 3.50~s for
+804\,110 cells ($3430\times1728\times432$ grid), efficiencies of $29\%$ and $32\%$ against $25\%$ for the
+smallest slab. Two costs dominate. The FFTs, whose all-to-all transposes cross the network, are only 3.5 times
+faster on eight times the cores for the largest slab, and take about half of its step on eight nodes. The cell
+work that every rank repeats (the steric forces, the sorting of all cells and the sum of their velocities over
+the ranks, and the time update) does not decrease with the number of nodes, and takes $42\%$ of the step of the
+largest slab on eight nodes. Figure~\ref{fig:scaling_mesu}(\textit{b}) gives the cost of a step in
+core-seconds, which is what a computing centre bills: for the smallest slab, 8 to 32 OpenMP threads on one
+node are the cheapest (26 to 30 core-seconds per step), against 64 with 64 MPI ranks and 260 with 512; more
+nodes shorten the wall time but cost more core-hours. In weak scaling, with the same slab per node (up to 804\,110 cells
+on eight nodes), the time per step grows from 1.00 to 3.48~s with pure MPI (efficiency $29\%$) and from 1.97
+to 3.58~s with the hybrid layout ($55\%$ of its own one-node time, but slower than pure MPI at every node
+count). From 64 to 512 cores the step of the smallest slab is therefore only
+1.7 times faster (0.87 to 0.51~s); distributing the cells among the ranks is the next step to make the MPI
+build faster. FFTW planning with
+\code{plan = measure} takes about five minutes with 64 threads but a few seconds with 64 MPI ranks; with many
+threads, a wisdom file (key \code{wisdom}) or \code{plan = estimate} avoids repeating it.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{fig_scaling_mesu.pdf}
+\caption{Parallel performance on 1 to 8 nodes of the MeSU cluster (64 cores per node). (\textit{a}) Wall
+time and (\textit{b}) cost per step, for the slab of figure~\ref{fig:scaling} and for slabs four and eight times
+larger. (\textit{c}) Weak scaling, one such slab per node. Dashed, ideal. Data in
+\code{doc/scaling\_mesu.json}.}\label{fig:scaling_mesu}
+\end{figure}
+
+\FloatBarrier
+%======================================================================
+\section{Use and limitations}\label{sec:use}
+
+\paragraph{Build and run.} With CMake and the OpenMP-only build:
+\begin{lstlisting}
+cmake -S . -B build_serial -DFCM_MPI=OFF && cmake --build build_serial
+./build_serial/fcm_slab examples/slab_small.in threads=4
+python3 tests/run_tests.py
+\end{lstlisting}
+The README gives the MPI build and a portable static build.
+
+\paragraph{Limitations.}
+\begin{itemize}
+\item Each cell is represented by prescribed multipoles: rigid-body stresslets induced by the flow and
+  lubrication are not resolved, so interactions closer than about one diameter are approximate and
+  wrong near contact (figure~\ref{fig:contact}); close contacts are handled by the steric force.
+\item The cells are spherical; the only external torque is gravitational.
+\item The free surface is flat (no deformation, no meniscus).
+\item The time step is explicit: $\Delta t$ must resolve the steric force and the gyrotactic time $B$.
+\item The noise step adds $\sqrt{2D_r\Delta t}\,\bm\xi\times\be$ to $\be$ and renormalises it, which rotates $\be$ by
+  $\arctan(\sqrt{2D_r\Delta t}\,\xi)$: the rotational diffusivity of the scheme is approximately $D_r(1-4D_r\Delta t)$
+  (\code{effective\_Dr} in \code{tools/fcm\_theory.py}), so $D_r\Delta t$ should be small; in the bioconvection
+  example (\S\ref{sec:planar}), $D_r\Delta t=5\times10^{-4}$, a correction of $0.2\%$.
+\item The memory scales with the grid, $(L_x/h)(L_y/h)(H/h)$; the four fields of a grid of $10^9$ points take 32~GB.
+\end{itemize}
+
+\bibliographystyle{abbrvnat}
+\bibliography{user_guide}
+\end{document}

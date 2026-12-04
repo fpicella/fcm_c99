@@ -1,0 +1,47 @@
+{
+  "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
+  "@type": "SoftwareSourceCode",
+  "name": "fcm_c99",
+  "description": "A force-coupling Stokes solver for suspensions of point squirmers in a slab with a rigid bottom and a free surface or rigid lid (C99, FFTW3, OpenMP, optional MPI), with a validation suite against analytical results for rigid spheres and squirmers near boundaries, an option for planar (vertical or horizontal) dynamics, a bioconvection example and a user's guide with the validation and the parallel performance. The code, tests and documentation were prepared with the help of Anthropic's Claude Opus 5.5; the author designed the model and the method, checked the results and takes full responsibility for the content.",
+  "version": "0.1.0",
+  "datePublished": "2026-12-04",
+  "license": "https://spdx.org/licenses/BSD-3-Clause",
+  "codeRepository": "https://github.com/fpicella/fcm_c99",
+  "issueTracker": "https://github.com/fpicella/fcm_c99/issues",
+  "programmingLanguage": [
+    "C",
+    "Python",
+    "Shell"
+  ],
+  "softwareRequirements": [
+    "C99 compiler (gcc or clang)",
+    "CMake >= 3.12 (or GNU make)",
+    "FFTW3 with OpenMP",
+    "zlib",
+    "MPI and FFTW3-MPI (optional)",
+    "Python 3 with NumPy (tests)"
+  ],
+  "developmentStatus": "active",
+  "keywords": [
+    "force-coupling method",
+    "Stokes flow",
+    "squirmers",
+    "microswimmers",
+    "bioconvection",
+    "gyrotaxis",
+    "active suspensions"
+  ],
+  "author": [
+    {
+      "@type": "Person",
+      "givenName": "Francesco",
+      "familyName": "Picella",
+      "email": "francesco.picella@sorbonne-universite.fr",
+      "affiliation": {
+        "@type": "Organization",
+        "name": "Sorbonne Université, CNRS, Institut Jean Le Rond d'Alembert"
+      },
+      "@id": "https://orcid.org/0000-0003-0630-1528"
+    }
+  ]
+}

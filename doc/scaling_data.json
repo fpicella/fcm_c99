@@ -1,0 +1,448 @@
+{
+ "host": "1 x AMD EPYC 7713P (64 cores), 251 GB, Ubuntu 24.04, gcc 13.3, FFTW 3.3.10, Open MPI 4.1.6; shared with other jobs (about 51 of 64 cores busy)",
+ "strong": {
+  "problem": "slab 480a x 480a x 120a, phi = 0.015, no-slip bottom, 5 steps, FFTW plans measured",
+  "omp": [
+   {
+    "cores": 1,
+    "time_per_step": 42.212,
+    "wall_total": 265.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 6.404,
+     "fft": 28.158,
+     "wall": 3.734,
+     "interp": 3.712,
+     "solver_other": 0.004,
+     "steric": 0.174,
+     "other": 0.026,
+     "diagnostics": 0.044,
+     "save": 0.148
+    },
+    "efficiency": 1.0,
+    "cost_per_step_core_seconds": 42.212
+   },
+   {
+    "cores": 2,
+    "time_per_step": 22.354,
+    "wall_total": 260.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 3.568,
+     "fft": 14.586,
+     "wall": 2.006,
+     "interp": 1.968,
+     "solver_other": 0.004,
+     "steric": 0.192,
+     "other": 0.03,
+     "diagnostics": 0.04,
+     "save": 0.182
+    },
+    "efficiency": 0.9441710655811042,
+    "cost_per_step_core_seconds": 44.708
+   },
+   {
+    "cores": 4,
+    "time_per_step": 11.74,
+    "wall_total": 186.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 1.86,
+     "fft": 7.654,
+     "wall": 1.012,
+     "interp": 0.988,
+     "solver_other": 0.004,
+     "steric": 0.194,
+     "other": 0.028,
+     "diagnostics": 0.096,
+     "save": 0.298
+    },
+    "efficiency": 0.8988926746166951,
+    "cost_per_step_core_seconds": 46.96
+   },
+   {
+    "cores": 8,
+    "time_per_step": 6.076,
+    "wall_total": 142.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 0.928,
+     "fft": 3.918,
+     "wall": 0.5,
+     "interp": 0.508,
+     "solver_other": 0.004,
+     "steric": 0.188,
+     "other": 0.03,
+     "diagnostics": 0.04,
+     "save": 0.114
+    },
+    "efficiency": 0.8684167215273207,
+    "cost_per_step_core_seconds": 48.608
+   }
+  ],
+  "mpi": [
+   {
+    "cores": 1,
+    "time_per_step": 50.62400000000001,
+    "wall_total": 309.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 6.862,
+     "fft": 36.478,
+     "wall": 2.728,
+     "interp": 4.366,
+     "solver_other": 0.002,
+     "steric": 0.162,
+     "other": 0.026,
+     "diagnostics": 0.04,
+     "save": 0.09
+    },
+    "efficiency": 0.8338337547408343,
+    "cost_per_step_core_seconds": 50.62400000000001
+   },
+   {
+    "cores": 2,
+    "time_per_step": 33.616,
+    "wall_total": 221.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 3.532,
+     "fft": 26.498,
+     "wall": 1.256,
+     "interp": 2.138,
+     "solver_other": 0.004,
+     "steric": 0.156,
+     "other": 0.032,
+     "diagnostics": 0.04,
+     "save": 0.146
+    },
+    "efficiency": 0.627855782960495,
+    "cost_per_step_core_seconds": 67.232
+   },
+   {
+    "cores": 4,
+    "time_per_step": 18.438,
+    "wall_total": 135.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 1.876,
+     "fft": 14.568,
+     "wall": 0.578,
+     "interp": 1.212,
+     "solver_other": 0.004,
+     "steric": 0.17,
+     "other": 0.03,
+     "diagnostics": 0.086,
+     "save": 0.162
+    },
+    "efficiency": 0.5723505803232456,
+    "cost_per_step_core_seconds": 73.752
+   },
+   {
+    "cores": 8,
+    "time_per_step": 10.516,
+    "wall_total": 83.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 1.042,
+     "fft": 8.272,
+     "wall": 0.29,
+     "interp": 0.702,
+     "solver_other": 0.002,
+     "steric": 0.182,
+     "other": 0.026,
+     "diagnostics": 0.04,
+     "save": 0.102
+    },
+    "efficiency": 0.5017592240395589,
+    "cost_per_step_core_seconds": 84.128
+   }
+  ],
+  "hybrid": [
+   {
+    "cores": 8,
+    "ranks": 2,
+    "threads": 4,
+    "time_per_step": 17.996000000000002,
+    "wall_total": 163.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 1.322,
+     "fft": 15.468,
+     "wall": 0.396,
+     "interp": 0.62,
+     "solver_other": 0.002,
+     "steric": 0.162,
+     "other": 0.026,
+     "diagnostics": 0.038,
+     "save": 0.09
+    },
+    "efficiency": 0.29320404534340966,
+    "cost_per_step_core_seconds": 143.96800000000002
+   },
+   {
+    "cores": 8,
+    "ranks": 4,
+    "threads": 2,
+    "time_per_step": 12.714000000000002,
+    "wall_total": 118.0,
+    "cells": 99007,
+    "grid": [
+     864,
+     864,
+     432
+    ],
+    "phases_per_step": {
+     "spread": 1.114,
+     "fft": 10.412,
+     "wall": 0.33,
+     "interp": 0.652,
+     "solver_other": 0.002,
+     "steric": 0.17,
+     "other": 0.034,
+     "diagnostics": 0.042,
+     "save": 0.168
+    },
+    "efficiency": 0.4150149441560484,
+    "cost_per_step_core_seconds": 101.71200000000002
+   }
+  ]
+ },
+ "weak": {
+  "problem": "120a x 120a x 60a per core, 3094 cells and a 216 x 216 x 216 grid per core (box 120x120, 240x120, 240x240, 480x240, H = 60), phi = 0.015, 10 steps",
+  "omp": [
+   {
+    "cores": 1,
+    "time_per_step": 1.134,
+    "wall_total": 17.0,
+    "cells": 3094,
+    "grid": [
+     216,
+     216,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.182,
+     "fft": 0.773,
+     "wall": 0.081,
+     "interp": 0.096,
+     "solver_other": -0.0,
+     "steric": 0.002,
+     "other": 0.0,
+     "diagnostics": 0.001,
+     "save": 0.005
+    },
+    "efficiency": 1.0
+   },
+   {
+    "cores": 2,
+    "time_per_step": 1.24,
+    "wall_total": 33.0,
+    "cells": 6188,
+    "grid": [
+     432,
+     216,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.201,
+     "fft": 0.837,
+     "wall": 0.091,
+     "interp": 0.106,
+     "solver_other": 0.0,
+     "steric": 0.003,
+     "other": 0.002,
+     "diagnostics": 0.001,
+     "save": 0.005
+    },
+    "efficiency": 0.914516129032258
+   },
+   {
+    "cores": 4,
+    "time_per_step": 1.334,
+    "wall_total": 42.0,
+    "cells": 12376,
+    "grid": [
+     432,
+     432,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.221,
+     "fft": 0.894,
+     "wall": 0.097,
+     "interp": 0.112,
+     "solver_other": 0.001,
+     "steric": 0.007,
+     "other": 0.002,
+     "diagnostics": 0.002,
+     "save": 0.009
+    },
+    "efficiency": 0.8500749625187405
+   },
+   {
+    "cores": 8,
+    "time_per_step": 1.393,
+    "wall_total": 61.0,
+    "cells": 24752,
+    "grid": [
+     864,
+     432,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.224,
+     "fft": 0.928,
+     "wall": 0.099,
+     "interp": 0.115,
+     "solver_other": 0.001,
+     "steric": 0.02,
+     "other": 0.006,
+     "diagnostics": 0.003,
+     "save": 0.013
+    },
+    "efficiency": 0.8140703517587939
+   }
+  ],
+  "mpi": [
+   {
+    "cores": 1,
+    "time_per_step": 1.4220000000000002,
+    "wall_total": 20.0,
+    "cells": 3094,
+    "grid": [
+     216,
+     216,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.211,
+     "fft": 1.021,
+     "wall": 0.073,
+     "interp": 0.115,
+     "solver_other": -0.0,
+     "steric": 0.002,
+     "other": 0.0,
+     "diagnostics": 0.003,
+     "save": 0.013
+    },
+    "efficiency": 1.0
+   },
+   {
+    "cores": 2,
+    "time_per_step": 1.709,
+    "wall_total": 25.0,
+    "cells": 6188,
+    "grid": [
+     432,
+     216,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.215,
+     "fft": 1.305,
+     "wall": 0.066,
+     "interp": 0.119,
+     "solver_other": 0.001,
+     "steric": 0.003,
+     "other": 0.0,
+     "diagnostics": 0.004,
+     "save": 0.017
+    },
+    "efficiency": 0.8320655354008193
+   },
+   {
+    "cores": 4,
+    "time_per_step": 2.099,
+    "wall_total": 29.0,
+    "cells": 12376,
+    "grid": [
+     432,
+     432,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.237,
+     "fft": 1.664,
+     "wall": 0.071,
+     "interp": 0.119,
+     "solver_other": -0.001,
+     "steric": 0.006,
+     "other": 0.003,
+     "diagnostics": 0.004,
+     "save": 0.008
+    },
+    "efficiency": 0.6774654597427346
+   },
+   {
+    "cores": 8,
+    "time_per_step": 2.2619999999999996,
+    "wall_total": 32.0,
+    "cells": 24752,
+    "grid": [
+     864,
+     432,
+     216
+    ],
+    "phases_per_step": {
+     "spread": 0.243,
+     "fft": 1.784,
+     "wall": 0.081,
+     "interp": 0.131,
+     "solver_other": 0.001,
+     "steric": 0.014,
+     "other": 0.008,
+     "diagnostics": 0.005,
+     "save": 0.023
+    },
+    "efficiency": 0.6286472148541116
+   }
+  ]
+ },
+ "note": "time_per_step excludes setup, FFTW planning, diagnostics and saves (wall_total includes them); cost_per_step_core_seconds = cores x time_per_step; strong efficiency against 1 OpenMP thread, weak efficiency t(1 core) / t(p cores) for each series; phases_per_step: seconds per step; spread = forces onto the grid, fft = FFTs and Stokes operator, wall = wall correction, interp = cell velocities from the grid (with MPI, including their sum over the ranks), solver_other = rest of the solver call, steric = steric forces, other = rest of the step (torques, time update, noise); time_per_step = the sum of all but diagnostics and save"
+}

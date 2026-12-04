@@ -1,0 +1,57 @@
+{
+  "title": "fcm_c99: a force-coupling Stokes solver for suspensions of point squirmers in a slab",
+  "upload_type": "software",
+  "version": "0.1.0",
+  "description": "<p>A C99 solver (FFTW3, OpenMP, optional MPI) for active or passive spherical particles (point squirmers or rigid spheres) immersed in a Newtonian fluid, in a horizontally periodic layer of fluid at zero Reynolds number, with a rigid bottom and a free surface or a rigid lid. Each cell sinks, swims, is reoriented by gravity (gyrotaxis) and by rotational noise; hydrodynamic interactions are computed with a spectral force-coupling method, with exact isolated-cell mobilities. The free surface is imposed by cosine and sine transforms in the vertical direction and the no-slip wall by an analytical correction for each horizontal wavevector. The archive contains the source, input files, a validation suite against analytical results (Hasimoto 1959, Brenner 1961 and Batchelor 1976 for rigid spheres; Blake 1971a, b and Berke et al. 2008 for a squirmer in free space and near a wall or a free surface; Ghorai &amp; Hill 1999 for the accumulation of gyrotactic cells under the surface) with automated tests, an option restricting the dynamics to a vertical or a horizontal plane, a bioconvection example in a vertical plane, and a user's guide with the equations, the method, the implementation, the validation and the parallel performance.</p><p>The code, tests and documentation were prepared with the help of Anthropic&#39;s Claude Opus 5.5; the author designed the model and the method, checked the results and takes full responsibility for the content.</p>",
+  "creators": [
+    {
+      "name": "Picella, Francesco",
+      "affiliation": "Sorbonne Université, CNRS, Institut Jean Le Rond d'Alembert",
+      "orcid": "0000-0003-0630-1528"
+    }
+  ],
+  "license": "BSD-3-Clause",
+  "keywords": [
+    "force-coupling method",
+    "Stokes flow",
+    "squirmers",
+    "microswimmers",
+    "bioconvection",
+    "gyrotaxis",
+    "active suspensions"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.1017/S0022112059000222",
+      "relation": "references",
+      "resource_type": "publication-article",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1016/0009-2509(61)80035-3",
+      "relation": "references",
+      "resource_type": "publication-article",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1017/S0022112076001663",
+      "relation": "references",
+      "resource_type": "publication-article",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1017/S0305004100049902",
+      "relation": "references",
+      "resource_type": "publication-article",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1103/PhysRevLett.101.038102",
+      "relation": "references",
+      "resource_type": "publication-article",
+      "scheme": "doi"
+    }
+  ],
+  "access_right": "open",
+  "notes": "The code, tests and documentation were prepared with the help of Anthropic's Claude Opus 5.5; the author designed the model and the method, checked the results and takes full responsibility for the content."
+}

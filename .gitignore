@@ -1,0 +1,19 @@
+# builds
+build*/
+*.o
+# run outputs and test work folders
+runs/
+runs_*/
+tests/work/
+check_*/
+ci_mpi/
+*.log
+__pycache__/
+*.pyc
+# LaTeX build products of the user guide
+doc/*.aux
+doc/*.log
+doc/*.out
+doc/*.toc
+doc/*.blg
+doc/*.bbl

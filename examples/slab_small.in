@@ -1,0 +1,13 @@
+# fcm_slab input: small no-slip slab for a laptop test
+Lx = 40
+H = 20
+phi = 0.015
+vs = 0.2
+B = 40
+Dr = 0.006
+dt = 0.25
+T = 50
+noslip = 1
+out = runs/slab_small
+resume = 1
+threads = 4
