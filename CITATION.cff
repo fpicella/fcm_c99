@@ -8,15 +8,14 @@ title: "fcm_c99: a force-coupling Stokes solver for suspensions of point squirme
 type: software
 version: 0.1.0
 date-released: 2026-12-04
-# After the Zenodo release, uncomment and fill in the DOIs:
-# doi: 10.5281/zenodo.XXXXXXX
-# identifiers:
-#   - type: doi
-#     value: 10.5281/zenodo.XXXXXXX
-#     description: Concept DOI (all versions)
-#   - type: doi
-#     value: 10.5281/zenodo.YYYYYYY
-#     description: Version 0.1.0
+doi: 10.5281/zenodo.24836099
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24836098
+    description: Concept DOI (all versions)
+  - type: doi
+    value: 10.5281/zenodo.24836099
+    description: Version 0.1.0
 repository-code: "https://github.com/fpicella/fcm_c99"
 authors:
   - family-names: Picella

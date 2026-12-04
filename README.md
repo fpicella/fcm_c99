@@ -8,9 +8,8 @@
 
 # fcm_c99: a force-coupling Stokes solver for suspensions of point squirmers in a slab
 
-<!-- After the first Zenodo release, replace XXXXXXX by the concept record number and uncomment:
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
--->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24836098.svg)](https://doi.org/10.5281/zenodo.24836098)
+[![tests](https://github.com/fpicella/fcm_c99/actions/workflows/tests.yml/badge.svg)](https://github.com/fpicella/fcm_c99/actions/workflows/tests.yml)
 
 `fcm_c99` simulates active or passive spherical particles immersed in a Newtonian fluid at zero
 Reynolds number. Passive particles are rigid spheres driven by external forces and torques; active
@@ -40,7 +39,7 @@ read and modify, and for its performance, universality and interoperability.
 Please cite the archived version of the code,
 
 > F. Picella, *fcm_c99: a force-coupling Stokes solver for suspensions of point squirmers in a slab*,
-> version 0.1.0, Zenodo (2026), doi:10.5281/zenodo.XXXXXXX
+> version 0.1.0, Zenodo (2026), doi:[10.5281/zenodo.24836099](https://doi.org/10.5281/zenodo.24836099)
 
 GitHub's **"Cite this repository"** button (from [`CITATION.cff`](CITATION.cff)) gives the BibTeX entry.
 
